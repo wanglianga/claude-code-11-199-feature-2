@@ -1,172 +1,231 @@
-# 电子纸展牌 · 现场回读校样（React + TypeScript + Vite）
+# 电子纸展牌 · 东厅时间回放与现场回读校样（React 19 + TypeScript + Vite）
 
-馆员在布展现场核对电子纸屏是否真的刷成 B 版。目标校样与设备回读均为 **192×96** 的三色合成色槽：
-**纸白 `0 = #F7F4E7`、黑墨 `1 = #171D1A`、红墨 `2 = #A4242E`**。
+布展员持**东厅更换试样记录**追查闪屏：样本时点 **0–11** 按原序可查；**时点 6 缺证**
+（没有经过核实的可见记录），**时点 7 是缺证之后的独立画面**。本工程在既有
+「电子纸展牌现场回读校样台」（六步核对 / 色槽签认）基础上，按题面修订了时间回放，
+并以双页方式交付：
 
-本工程是对随题基线（`fixture.zip` 中 `e-paper-proof-desk`）的修订版，修复了三个会导致误签的核心缺陷：
-
-| 基线缺陷 | 后果 | 本修订 |
+| 入口 | 页面 | 验收脚本 |
 | --- | --- | --- |
-| 倒装回读直接与目标原生坐标逐槽比较（`main.tsx` 中 `current[i]` 对 `input[i]`） | 倒装但内容正确的东厅新牌被判「整块有差异」 | 「设备回读」画布**保留实际装向**显示；核对时把从真实画布读回的色槽按 180°（行列均反向）对齐到目标校样原生坐标后再比较 |
-| 签认只看 `session` 是否存在，`Sign` 按钮在任何核对后都可点；位置不符仅提示但不门禁 | 东厅未刷新的旧回读、来自邻近另一块牌的回读也能被收下（「用到货标签判断可签」） | 签认门禁 = **来源位置与所选展位一致** AND **对齐后 192×96 色槽逐像素一致**；任一不满足时「签认」按钮禁用，且结论带 `data-pass="false"` |
-| 差异图沿用未对齐数据，且没有准确计数与读回预算 | 差异位置/颜色随装向错乱，无法审计 | 差异图统一在目标坐标生成：未变处纸白；差异中任一侧涉及红墨用红墨，其余用黑墨；给出准确 `total/red/black`；所有核对画布读回经 `readbackMeter` 记账并设 130000 原生像素硬预算 |
+| `/`（`index.html`，根路由，默认打开） | **东厅更换试样 · 时间回放**（本题修订） | `scripts/acceptance-replay.mjs`（60 项断言） |
+| `/proof.html`（`proof.html`） | 六步现场回读核对台（同工程保留的主任务工作台） | `scripts/acceptance.mjs`（120 项断言） |
 
-签认记录沿用基线 localStorage 键 **`verified-panels`**，在基线 `{ key, device }` 之上扩展位置、装向、差异计数与时间戳；同一目标位置 upsert，重开页面仍可查到两条签认。
+合成展牌为 **192×96 原生像素**，色槽 0/1/2 对应模拟屏实际 RGB
+纸白 `(247,244,231)`、黑墨 `(23,29,26)`、红墨 `(164,36,46)`。
+`public/panels/history-<t>.raw`（t=0–5、7–11，共 11 个；**无 history-6**）是东厅各时点
+逐行排列、每像素一字节的无损色槽；`A.raw`/`B.raw` 各 55 296 B = 3 个展位切片
+（0 东厅、1 弧廊、2 北门），供 `/proof.html` 核对台使用。
 
-## 目录结构
+> 与复现附件的关系：`/task-input/fixture.zip` 根目录是本题的旧版复现工程
+> （六 case 一体应用，`.env` 设 `VITE_PANEL_CASE=2` 即旧回放；其
+> `src/strategy.ts` 的 `loadHistory` 正是缺陷所在）。附件中的 `frozen-parent`
+> 是同组固定主任务快照。本工程沿用工作区已有的 1.1.0 校样台交付作为起点，
+> 新增根路由回放页并把原校样台平移到 `/proof.html`，未合入其他迭代产物。
 
-```
-.
-├── Dockerfile                 # 多阶段构建：node:22 构建 -> nginx:alpine 托管 dist
-├── docker-compose.yml         # 一键启动（宿主机 8080 -> 容器 80）
-├── docker/nginx.conf          # 静态资源与 panels/*.raw 托管
-├── index.html
-├── vite.config.ts             # base './'，可静态托管到任意路径
-├── tsconfig.json
-├── public/panels/             # 随题合成数据 A.raw / B.raw（各 3 切片）+ history-*.raw
-├── scripts/
-│   ├── acceptance.mjs         # 800×640 Chromium 六步验收（Playwright）
-│   ├── acceptance-report.json # 最近一次验收的机器可读报告（运行产物）
-│   └── shots/                 # 六步 + 重开截图（运行产物）
-└── src/
-    ├── main.tsx               # 入口，安装 window.__proofReadback 预算钩子
-    ├── App.tsx                # 页面状态、核对/签认流程、控件契约（保留基线 id）
-    ├── styles.css
-    ├── components/SidePanels.tsx
-    └── proof/
-        ├── imaging.ts         # 192×96 常量、调色板、色槽画画布 / RGBA 解码
-        ├── panels.ts          # 版次/展位/设备目录、raw 切片加载与缓存
-        ├── orientation.ts     # 180° 旋转与「实际装向 -> 目标坐标」对齐
-        ├── diff.ts            # 差异图色槽与准确计数（红墨规则）
-        ├── check.ts           # 门禁判定与结论文案
-        ├── readbackMeter.ts   # 实际画布 getImageData 读回记账 + 130000 预算
-        ├── records.ts         # localStorage 签认记录
-        └── activity.ts       # 操作轨迹类型
+---
+
+## 一、旧回放的两个缺陷与本次修订
+
+附件旧回放（fixture 根工程 `src/strategy.ts`）：
+
+```ts
+export async function loadHistory(frame: number) {
+  return fetchBytes('history-' + (frame === 6 ? 5 : frame) + '.raw'); // 缺陷 1
+}
 ```
 
-页面保留了基线的全部自动化契约 id：`#edition`、`#panel`、`#device`、`#invert`、
-`#target`、`#device-view`、`#difference`、`#inspect`、`#sign`、`#status`（含
-`data-key/data-affected/data-red/data-black/data-position-match/data-pass`）、`#records`、
-以及 `main[data-ready]`。新增 `#readback-meter`（`data-total/data-budget/data-reads`）、
-`#readback-log`、`#activity-log`、`#sign-records`，并暴露 `window.__proofReadback.snapshot()`。
+1. **缺证处挂上前一帧**：时点 6 被偷偷映射成 `history-5.raw`，于是选 6 仍画出时点 5
+   的画面，闪屏追查会被旧帧误导；
+2. **远跳反复读取整帧**：每个时点都拉取 18 432 B 的未压缩整帧、无会话缓存。
+   题面会话 `打开2 → 3 → 5 → 6 → 7 → 10 → 回2` 旧链路实际请求 7 次整帧
+   （其中 6 还重复取了一次 5、回 2 又取一次），合计约 **129 024 B**，远超 32 KiB。
 
-## 本地开发与构建（Node 22）
+本次修订（全部在本工程内落地）：
 
-运行时已预装 Node 22.14.0 / npm 10.9.2（`/opt/node-22/bin`）。依赖源已配置为
-`https://registry.npmmirror.com`，如手工安装可显式指定：
+- **显式缺证模型**：构建期生成的 `public/replay/history-manifest.json` 声明
+  `times: 0..11`、`missingTimes: [6]`、`defaultTime: 2` 与每帧包清单。
+  选中时点 6 时：立即 `clearRect` 清空 `#screen`（透明，CSS 纸白底 + 红色斜纹空框），
+  显示 `#missing-notice`（大字「缺证 · 时点 6」）与 `#status` 缺证文案，
+  `<main data-ready="frame-6" data-state="missing" data-missing="true">`；
+  **不发起任何 history-6 请求，也绝不回退到时点 5**。
+- **按所选时点的原生色槽出画**：每个有据时点一个自包含 **rp1 紧凑包**
+  （`history-<t>.rp`）：12 字节容器头（魔数 `RP`、版本、时点、宽高、载荷长度）
+  + 题面文档「编码 2」同款 **长度/色号 RLE 段流**（每段 `[runLength 1..255][color 0..2]`，
+  长游程按 255 切分）。客户端 `src/replay/replayCodec.ts` 无损解码回 18 432 色槽，
+  再用题面调色板 `putImageData` 以 1:1 写入 backing store 恰为 192×96 的 `#screen`
+  （CSS 仅放大观察，`image-rendering: pixelated`，不改像素）。
+- **紧凑资料 + 按需取包 + 会话缓存**：帧包仅 1 446–1 638 B（约为 raw 的 8–13%）。
+  题面会话冷开只实收 `manifest` + 时点 {2,3,5,7,10} 五个包；返回时点 2 命中
+  模块内 `Map` 缓存，**零网络、零重复整帧读取**。
+- **可计量、可验收**：`src/replay/replayMeter.ts` 记录每次资料请求（URL/字节/耗时/
+  缓存命中）与每次选点的出画等待，暴露 `window.__replayMeter.snapshot()`；
+  另有 `window.__replay.goto(t)` 编程选点接口（验收仍走真实 `#history` 控件）。
+
+---
+
+## 二、题面会话的验收结果（本容器内已真实运行）
+
+验收脚本 `scripts/acceptance-replay.mjs` 用 Playwright 1.65.1 启动缓存的 Chromium
+（实际版本 159.0.8154.6），**视口 800×640、deviceScaleFactor=1、全新 BrowserContext**
+（独立缓存/Cookie/存储 = 空缓存冷开），先挂网络监听再打开根路径，严格执行
+`2 → 3 → 5 → 6 → 7 → 10 → 2`，每步等到 `main[data-ready="frame-<t>"]` 后再核对，
+最后顺序巡检 0–11 全时点。最近一次 `npm run verify`（生产构建 + `vite preview:4180`）结果：
+
+**断言 60 项，失败 0 项，退出码 0；`REPLAY SCENARIO + PIXELS + MISSING-6 + 32KiB BUDGET PASSED`。**
+机器可读报告：`scripts/replay-report.json`；截图：`scripts/shots-replay/`
+（`open-t2.png`、`t3.png`、`t5.png`、`t6-missing.png`、`t7.png`、`t10.png`、`back-t2.png`、`sweep-t11.png`，均 800×640）。
+
+### 三类环节各自取得的资料与出画等待（代表值，毫秒为本机实测，随机器波动）
+
+| 分类 | 环节 | 取得的回放资料 | 实收字节 | 外部等待 / 应用出画 | 验收核对 |
+| --- | --- | --- | --- | --- | --- |
+| 打开单点 | 空缓存冷开 → 默认 **2**（参照帧） | `history-manifest.json` + `history-2.rp` | **3 896**（2418+1478） | 626 ms（含页面加载）/ 40 ms | `#screen` 与 `history-2.raw` 期望 RGBA **73 728 字节逐字节一致**；`#history` 初值=`2` |
+| 临近时点 | 2 → 3 | `history-3.rp` | 1 478 | 103 / 85 ms | 像素逐字节一致（两帧仅 66 槽小改） |
+| 临近时点 | 3 → 5 | `history-5.rp` | 1 478 | 33 / 15 ms | 像素逐字节一致 |
+| **跨缺证跳转** | 5 → **6** | 无资料请求（缺证由 manifest 声明） | **0** | 12 / 0 ms | `#screen` 73 728 个 RGBA 全 0（已清空）；`#status`/`#missing-notice` 含「缺证」；`main[data-state=missing]`；与 history-5 比较 **73 728 字节全异**（不再挂前帧） |
+| **跨缺证跳转** | 6 → **7** | `history-7.rp` | 1 534 | 35 / 15 ms | 画布与 `history-7.raw` **逐字节一致**（缺证后的新一帧）；与 history-5 有 399 色槽 / 1 197 个 RGBA 字节差异，证明是独立新画面 |
+| 远跳 | 7 → 10 | `history-10.rp` | 1 634 | 25 / 10 ms | 像素逐字节一致 |
+| 返回默认 | 10 → **2** | `history-2.rp` **会话缓存命中** | **0** | 6 / 0 ms | 像素再次与 history-2 逐字节一致；`history-2.rp` 全程**仅 1 次网络请求**，meter 记 1 次缓存命中 |
+
+### 字节上限（三口径交叉，全部 ≤ 32 KiB）
+
+| 口径 | 会话累计 | 说明 |
+| --- | --- | --- |
+| Playwright `response.body()` 合计（资料本体） | **10 020 B** | 与页面 `window.__replayMeter.totalNetworkBytes`、Resource Timing `decodedBodySize` 三者完全相等 |
+| Resource Timing `encodedBodySize`（preview 对浏览器 gzip 后的线上体） | 2 035 B | 静态服务器按 `Accept-Encoding` 压缩；`vite dev` 不压缩时该值=10 020 B |
+| Resource Timing `transferSize`（压缩体 + 响应头） | 3 835 B（preview）/ 11 820 B（dev） | 即使按最保守的线上传输口径也远低于 32 768 B |
+
+**结论：题面会话累计实收回放资料 10 020 B ≈ 9.8 KiB ≤ 32 KiB，余量 22 748 B。**
+另断言：缺证时点 6 零资料请求；预算核对之后的 0–11 全序巡检中，
+`0,1,2,3,4,5,7,8,9,10,11` 十一帧画布全部逐字节一致、`6` 为缺证清空态。
+
+> 复现方式（生产预览，与 Docker/nginx 托管同一 `dist/`）：
+> `npm run verify:replay`（自动 `npm run build` 并自起 `vite preview` 于 127.0.0.1:4180）。
+> 对已运行服务：`BASE_URL=http://127.0.0.1:8080 npm run acceptance:replay`
+> （Docker 起在 8080 时）。本会话另在 `npm run dev`（5173）下以 `BASE_URL` 外部模式
+> 跑过同一脚本，同样 **60 项全过**；dev 下根页、`/proof.html`、`/replay/*` 均 200。
+
+---
+
+## 三、本地开发与构建（Node 22）
+
+容器内已预装 Node 22.14.0 / npm 10.9.2（`/opt/node-22/bin`，默认 PATH 已指向），
+npm 源已配置为 `https://registry.npmmirror.com`。
 
 ```bash
-# 1. 安装依赖（Playwright 的浏览器下载可跳过：验收使用环境中已缓存的 Chromium）
+# 1. 安装依赖（验收用环境已缓存的 Chromium，跳过 Playwright 浏览器下载）
 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --registry=https://registry.npmmirror.com
+#    若在干净环境运行验收，先：npx playwright install chromium
 
-# 2. 本地开发（http://127.0.0.1:5173 ，热更新）
+# 2. 生成紧凑回放资料 public/replay/（npm run build 会自动先执行；也可单独跑）
+npm run replay:assets
+
+# 3. 本地开发：http://127.0.0.1:5173/ （根 = 时间回放；/proof.html = 校样台）
 npm run dev
 
-# 3. 严格类型检查 + 生产构建，产物在 dist/（相对路径 base ./）
-npm run build
+# 4. 严格类型检查 + 生产构建（先重建 replay 资产，再 tsc --noEmit，再 vite 多页构建）
+npm run build        # 产物 dist/index.html、dist/proof.html、dist/replay/、dist/panels/、dist/assets/
 
-# 4. 本地静态发布版预览（http://127.0.0.1:4173 ）
+# 5. 本地预览生产产物：http://127.0.0.1:4173
 npm run preview
 ```
 
-也可以直接把 `dist/` 交给任意静态服务器 / 对象存储 / nginx；`panels/*.raw` 必须与
-`index.html` 保持同级的 `panels/` 相对目录。
+### 一键验收命令
+
+```bash
+npm run verify:replay   # 本题回放：build + 800×640 Chromium 六步会话验收（60 断言）
+npm run acceptance:replay
+                        # 不构建、自起 preview:4180 跑回放验收（需先 npm run build）
+npm run acceptance      # 原六步校样台验收（自起 preview:4173，入口已改为 /proof.html，120 断言）
+npm run verify          # 全量：build → 回放验收 → 六步校样验收（本会话实测退出码 0）
+```
+
+回放验收支持环境变量：`BASE_URL`（外部服务，设置后不再自起服务）、`REPLAY_PORT`（自起端口，默认 4180）。
+六步验收支持 `BASE_URL` / `ACCEPT_PATH`（默认 `/proof.html`）/ `ACCEPT_URL` / `ACCEPT_PORT`。
+
+## 测试账号
+
+**本项目为纯前端工程，没有登录/账号体系，不需要测试账号。** 回放页不使用任何存储；
+校样台的签认记录保存在浏览器 `localStorage["verified-panels"]`，可用页面「清空记录」
+按钮或清理站点数据复位。验收浏览器均为全新上下文，无预置数据。
 
 ## Docker 一键启动（交付的静态发布版）
 
 ```bash
-docker compose up --build        # 构建并启动，访问 http://127.0.0.1:8080
-# 自定义宿主机端口：PORT=9000 docker compose up --build
+docker compose up --build        # 构建并启动，宿主机 http://127.0.0.1:8080
+# 根 / 即时间回放；http://127.0.0.1:8080/proof.html 为六步校样台
+PORT=9000 docker compose up --build
 ```
 
 或不用 Compose：
 
 ```bash
-docker build -t e-paper-proof-desk:1.1.0 .
-docker run --rm -p 8080:80 e-paper-proof-desk:1.1.0
-# 打开 http://127.0.0.1:8080
+docker build -t e-paper-proof-desk:1.2.0 .
+docker run --rm -p 8080:80 e-paper-proof-desk:1.2.0
 ```
 
-镜像为多阶段构建：`node:22-alpine` 内 `npm ci && npm run build`，最终仅用
-`nginx:alpine` 托管 `dist/`，并带健康检查。容器内不依赖 PostgreSQL/Redis
-（本项目为纯前端，数据仅存浏览器 localStorage）。
+`Dockerfile` 为多阶段构建：`node:22-alpine` 内 `npm ci` → 拷贝双入口/`scripts`/`src`/
+`public` → `npm run build`（含回放资产生成与严格 tsc）；最终 `nginx:alpine` 托管 `dist`，
+`docker/nginx.conf` 为 `/assets/`（哈希长缓存）、`/panels/`（原始色槽）、`/replay/`
+（紧凑回放资料）分别配置，其余路径回退 `index.html`，并带健康检查。镜像内不依赖
+PostgreSQL/Redis（纯前端）。
 
-## 测试账号
+> 诚实说明：本执行沙箱内**没有 docker/podman 守护进程、也没有 nginx 可执行文件**
+> （`which docker nginx` 均无），因此 Docker 镜像未在本会话实际构建。
+> 交付的 `dist/` 已由 `npm run build`（tsc 严格模式 0 错误）产出，并经
+> `vite preview`（与 nginx 托管同一份静态产物）下两套 Playwright 验收与
+> `npm run dev` 路由冒烟实证；Dockerfile/Compose/nginx 配置按运行时约定编写并随
+> 构建输入同步更新（新增 `proof.html` 与 `scripts/build-replay-assets.mjs` 拷贝）。
 
-**本应用无登录/账号体系，不需要测试账号。** 所有核对与签认均在浏览器本地完成；
-签认记录保存在当前浏览器的 `localStorage["verified-panels"]`，可用页面上的
-「清空记录」按钮或浏览器站点数据清理复位。
+---
 
-## 本题验证方式（800×640 Chromium 六步脚本）
+## 四、目录结构
 
-验收脚本 `scripts/acceptance.mjs` 使用 Playwright 启动 Chromium，视口固定
-**800×640、deviceScaleFactor=1**，严格按题面操作六次核对，并在每一步：
-
-1. 设置版次/展位/设备/装向，等待 `main[data-ready]`；
-2. 点击 `#inspect`，等待 `#status` 的 `data-key` 与 `data-affected`；
-3. 用 `getImageData` 读回 `#target`、`#device-view`、`#difference` 三块**真实画布**，
-   与脚本直接解析 `public/panels/A.raw| B.raw` 独立计算的期望 RGBA **逐字节比对**；
-4. 断言状态文案、红/黑计数、`data-pass`、`#sign` 禁用态；
-5. 记录应用读回预算账（`window.__proofReadback`）与点击期间全局 `getImageData` 调用；
-6. S3/S6 后点击签认并校验 localStorage；最后刷新页面校验两条签认仍在。
-
-运行：
-
-```bash
-# 一键：构建 -> 自动起 vite preview(127.0.0.1:4173) -> 跑六步验收 -> 关闭服务
-npm run verify
-
-# 或先启动任一静态服务，再对其跑验收（脚本不再自启服务）
-npm run preview &
-BASE_URL=http://127.0.0.1:4173 npm run acceptance
+```
+.
+├── Dockerfile / docker-compose.yml / docker/nginx.conf   # 一键容器交付
+├── index.html                 # 根入口 → src/replay/main.tsx（时间回放，本题）
+├── proof.html                 # 校样台入口 → src/main.tsx（六步核对，保留）
+├── vite.config.ts             # base './' + 多页 input（index/proof）
+├── package.json               # build 先跑 replay:assets；verify 串两套验收
+├── public/
+│   ├── panels/                # 随题原始色槽：A.raw/B.raw（各3展位）+ history-0..11(缺6)
+│   └── replay/                # 生成产物：history-manifest.json + history-<t>.rp（rp1/RLE）
+├── scripts/
+│   ├── build-replay-assets.mjs# 从 history-*.raw 零依赖生成 public/replay/
+│   ├── acceptance-replay.mjs  # 本题 800×640 回放验收（像素/缺证/32KiB/分桶等待）
+│   ├── replay-report.json     # 最近一次回放验收机器报告（运行产物）
+│   ├── shots-replay/          # 回放各步截图（运行产物）
+│   ├── acceptance.mjs        # 六步校样台验收（入口 /proof.html）
+│   ├── acceptance-report.json # 六步验收报告（运行产物）
+│   └── shots/                 # 六步+重开截图（运行产物）
+└── src/
+    ├── replay/                # 本次新增：时间回放
+    │   ├── main.tsx           # 入口 + 安装 window.__replayMeter
+    │   ├── ReplayApp.tsx      # 时点选择/时间轴/画布/缺证通知/资料账与等待日志
+    │   ├── replayCodec.ts     # rp1 解码、RLE 段、调色板 1:1 出画与清空
+    │   ├── replayClient.ts    # manifest + 按需帧包 + 会话缓存 + 计量记账
+    │   ├── replayMeter.ts     # 请求/导航计量、32KiB 预算、分类与快照钩子
+    │   └── replay.css
+    ├── main.tsx               # 校样台入口（安装 window.__proofReadback）
+    ├── App.tsx                # 六步核对/签认流程（保留基线控件契约 id）
+    ├── components/SidePanels.tsx
+    ├── proof/                 # 校样台领域模块（imaging/panels/orientation/diff/check/...）
+    └── styles.css
 ```
 
-依赖的 Chromium 为 Playwright 1.65.1 对应缓存（本机已存在
-`~/.cache/ms-playwright/chromium-1255`）；若在干净环境运行，先执行
-`npx playwright install chromium`。运行产物：`scripts/acceptance-report.json`
-（120 项断言明细）与 `scripts/shots/S1..S6.png`、`R-reopened.png`。
+## 五、数据与判定口径
 
-### 实际执行结果（本容器内已真实运行）
-
-环境：Node v22.14.0、Playwright 1.65.1 + 缓存 Chromium 1255、`npm run build` 通过
-（`tsc --noEmit` 严格模式无错误，Vite 产出 `dist/`，含 13 个 `.raw`）。
-执行 `node scripts/acceptance.mjs`（自起 preview）结果：**断言 120 项，失败 0 项，
-`ALL SIX CHECKS + PERSISTENCE + BUDGET PASSED`**。六步期望值（由原始色槽独立计算，
-并与三画布实际像素逐字节一致）：
-
-| 步骤 | 操作（800×640） | 目标 / 实际回读画布 | 差异像素（红/黑） | 位置门禁 | 结论与签认 | 本次读回累计 |
-| --- | --- | --- | --- | --- | --- | --- |
-| S1 | B 版·东厅；east-old 东厅未更新；正装 | B[0] vs A[0] 正装 | **241（208/33）** | 相符(0=0) | 存在差异，签认禁用 | 18 432 |
-| S2 | 同一 east-old 切换**倒装** | B[0] vs A[0] 显示为 180°；对齐后=A[0] | **241（208/33）**，差异图与 S1 相同 | 相符 | 存在差异，签认禁用 | 36 864 |
-| S3 | 更换设备为 east-new 东厅已更新；**倒装** | B[0] vs 显示 `rot180(B[0])`；对齐后逐槽相同 | **0（0/0）**，差异图全纸白 | 相符 | **可以签认 → 记录 `B-0/east-new`（倒装）** | 55 296 |
-| S4 | 切到 B 版·**北门(2)**；选 east-new 东厅已更新；正装 | B[2]（北门“46/红4”）vs B[0]（东厅“26/红2”） | **600（195/405）** | **不符(选2 vs 来源0)** | **回读位置不符**，签认禁用 | 73 728 |
-| S5 | north-old 北门未更新；**倒装** | B[2] vs `rot180(A[2])`；对齐后=A[2] | **162（129/33）** | 相符(2=2) | 存在差异，签认禁用 | 92 160 |
-| S6 | 更换为 north-new 北门已更新；正装 | B[2] vs B[2] 正装 | **0（0/0）**，差异图全纸白 | 相符 | **可以签认 → 记录 `B-2/north-new`（正装）** | **110 592** |
-
-重开（reload）后：`#records` 文本精确为
-`B-0/east-new · B-2/north-new`；localStorage 恰好 2 条，明细属性
-`(B-0, position=0, east-new, inverted=1, 倒装)` 与
-`(B-2, position=2, north-new, inverted=0, 正装)` 全部断言通过；重开后读回计量会话归零。
-
-**读回预算**：六次核对中应用仅在点击「核对回读」时对 `#device-view` 各做一次整画布
-`getImageData(0,0,192,96)`，每次 18 432 原生像素，累计 **110 592 ≤ 130 000**
-（剩余 19 408；覆盖与重复均按实际调用累计）。验收脚本另用 init script 包裹
-`getImageData` 核对：每次点击核对期间全局仅发生 1 次、对象为 `#device-view`、
-像素量 18 432；验收脚本自身的三画布比对读取发生在记账之后，不计入应用预算。
-切换同一设备装向（S1→S2 的 east-old、S3→S4 的 east-new）与更换设备
-（S2→S3、S4→S5、S5→S6）各自对应的读回身份与累计值均记录在
-`scripts/acceptance-report.json` 的 `readbackEvents` 与各步 `readback` 字段，
-页面 `#activity-log` / `#readback-log` 也有同名轨迹。
-
-> 说明：本沙箱未安装 docker/podman 守护进程，因此 Docker 镜像未在本次会话实际构建；
-> 容器配置按题目运行时约定编写，静态产物已由 `npm run build` 与 preview + Chromium 验收实证。
-
-## 数据与判定口径
-
-- `panels/A.raw`、`panels/B.raw` 各 55 296 字节 = 3 × 192×96 色槽，切片顺序
-  `0=东厅、1=弧廊（仅供查看目标）、2=北门`；色槽值即上述 0/1/2。
-- `history-*.raw` 为随题附带的历史单帧数据，本核对流程不使用。
-- 设备来源映射与基线一致：`east-old→A[0]`、`east-new→B[0]`、
-  `north-old→A[2]`、`north-new→B[2]`；倒装 = 收到回读行列均反向（扁平数组逆序 = 180°）。
-- 签认门禁是硬 AND：`设备来源位置 === 所选展位` 且 `对齐后差异总数 === 0`；
-  「签认」按钮在门禁不通过时为 `disabled`，无法通过点击或脚本绕过（处理函数内再次校验）。
+- `history-<t>.raw`：东厅更换试样记录时点 t 的原生色槽，192×96=18 432 字节，
+  从上到下逐行、每像素一字节；色号仅 0/1/2（生成器会校验）。时点 6 无文件、
+  manifest 显式缺证；时点 7 为后段独立画面（与 5 有 399 色槽不同、与 2 也不同）。
+- rp1 包为**无损**压缩：RLE 段即附件 README 描述的编码 2「长度、色号」连续段
+  （长度 1–255，先写游程再写色号；此处为字节流而非两位打包），外加 12 字节小端头。
+  验收不依赖本格式：脚本直接读 `.raw` 独立计算期望 RGBA，再对浏览器真实画布逐字节比对。
+- 字节预算口径：题目所指「回放资料」为回放数据请求（`/replay/history-*` 的
+  manifest 与帧包），不含 HTML/JS/CSS 应用外壳；验收同时给出响应体、页面 meter、
+  Resource Timing 三种计数。本会话所有口径均 ≤ 32 KiB。
+- 校样台（`/proof.html`）口径不变：`#target/#device-view/#difference` 三画布逐字节
+  比对、差异计数、位置门禁与签认、`window.__proofReadback` 110 592 像素读回账；
+  其验收最近一次结果为 **120 项断言 0 失败**（`scripts/acceptance-report.json`），
+  含重开后两条 localStorage 签认 `B-0/east-new`（倒装）、`B-2/north-new`（正装）。

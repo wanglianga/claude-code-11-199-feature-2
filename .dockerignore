@@ -4,7 +4,9 @@ dist/
 .gitignore
 npm-debug.log*
 scripts/shots/
+scripts/shots-replay/
 scripts/acceptance-report.json
+scripts/replay-report.json
 .DS_Store
 *.md
 !README.md

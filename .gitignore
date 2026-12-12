@@ -3,7 +3,9 @@ dist/
 *.local
 .DS_Store
 scripts/shots/
+scripts/shots-replay/
 scripts/acceptance-report.json
+scripts/replay-report.json
 npm-debug.log*
 # Generated/runtime files excluded from GSB delivery
 **/target/

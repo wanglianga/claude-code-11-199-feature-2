@@ -1,0 +1,482 @@
+/* 时间回放页（根路由 /）样式：沿用校样台色板，800×640 视口下核心画面与缺证态首屏可见。 */
+
+:root {
+  --rp-paper: #f7f4e7;
+  --rp-ink: #171d1a;
+  --rp-red: #a4242e;
+  --rp-bg: #e9ede8;
+  --rp-card: #fbfaf3;
+  --rp-line: #b9c6bb;
+  --rp-muted: #5c6b60;
+  --rp-ok: #1f6b3a;
+  --rp-warn: #8a5a00;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "WenQuanYi Zen Hei", sans-serif;
+  color: var(--rp-ink);
+  background: var(--rp-bg);
+}
+
+.replay-desk {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 14px 16px 22px;
+}
+
+.rp-masthead h1 {
+  margin: 0 0 4px;
+  font-size: 21px;
+  letter-spacing: 0.02em;
+}
+
+.rp-subtitle {
+  margin: 0 0 12px;
+  color: var(--rp-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.rp-subtitle code,
+.rp-footer code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  background: #eef2ec;
+  border: 1px solid var(--rp-line);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.rp-em {
+  color: var(--rp-ink);
+  font-weight: 700;
+}
+
+/* —— 控制栏 —— */
+.rp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+  padding: 10px 12px;
+  background: var(--rp-card);
+  border: 1px solid var(--rp-line);
+  border-radius: 10px;
+}
+
+.rp-control {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+
+.rp-control-label {
+  color: var(--rp-muted);
+  font-size: 12px;
+}
+
+.rp-control select {
+  font: inherit;
+  min-width: 132px;
+  padding: 5px 8px;
+  border: 1px solid var(--rp-line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--rp-ink);
+}
+
+.rp-control select:focus-visible,
+.rp-btn:focus-visible,
+.rp-chip:focus-visible {
+  outline: 2px solid #2f6f4f;
+  outline-offset: 1px;
+}
+
+.rp-btn {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--rp-line);
+  background: #fff;
+  color: var(--rp-ink);
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rp-btn:hover:not(:disabled) {
+  border-color: #2f6f4f;
+  background: #f2f6f1;
+}
+
+.rp-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rp-btn.primary {
+  background: #2f6f4f;
+  border-color: #2f6f4f;
+  color: #fff;
+  font-weight: 600;
+}
+
+.rp-btn.primary:hover {
+  background: #275c42;
+}
+
+.rp-btn.link {
+  width: 100%;
+}
+
+.rp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  flex: 1 1 100%;
+  margin-top: 2px;
+}
+
+.rp-chip {
+  position: relative;
+  min-width: 38px;
+  height: 30px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+  border-radius: 6px;
+  border: 1px solid var(--rp-line);
+  background: #fff;
+  color: var(--rp-ink);
+  cursor: pointer;
+}
+
+.rp-chip:hover {
+  border-color: #2f6f4f;
+}
+
+.rp-chip.active {
+  background: var(--rp-ink);
+  border-color: var(--rp-ink);
+  color: var(--rp-paper);
+  font-weight: 700;
+}
+
+.rp-chip.missing-chip {
+  border-color: var(--rp-red);
+  color: var(--rp-red);
+}
+
+.rp-chip.missing-chip.active {
+  background: var(--rp-red);
+  border-color: var(--rp-red);
+  color: #fff;
+}
+
+.rp-chip-flag {
+  position: absolute;
+  top: -7px;
+  right: -6px;
+  background: var(--rp-red);
+  color: #fff;
+  font-size: 10px;
+  line-height: 14px;
+  padding: 0 4px;
+  border-radius: 8px;
+}
+
+.rp-chip.active .rp-chip-flag {
+  background: #fff;
+  color: var(--rp-red);
+}
+
+/* —— 主网格：左画面 / 右账册 —— */
+.rp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 236px;
+  gap: 12px;
+  margin-top: 12px;
+  align-items: start;
+}
+
+.rp-stage {
+  min-width: 0;
+}
+
+.rp-figure {
+  margin: 0;
+  background: var(--rp-card);
+  border: 1px solid var(--rp-line);
+  border-radius: 10px;
+  padding: 10px 12px 12px;
+}
+
+.rp-figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--rp-muted);
+  margin-bottom: 8px;
+}
+
+#frame-tag {
+  font-size: 16px;
+  color: var(--rp-ink);
+}
+
+.rp-state-tag {
+  font-size: 12px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.tag-ready {
+  background: #e3f0e7;
+  color: var(--rp-ok);
+  border: 1px solid #9cc7ab;
+}
+
+.tag-missing {
+  background: #fbecec;
+  color: var(--rp-red);
+  border: 1px solid #dfa7ab;
+  font-weight: 700;
+}
+
+.rp-screen-wrap {
+  position: relative;
+  width: 100%;
+  border: 1px solid #8fa094;
+  border-radius: 6px;
+  background: var(--rp-paper);
+  overflow: hidden;
+  line-height: 0;
+}
+
+#screen {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* 原生 192×96 放大观察；只改显示，不改 backing store 与统计口径 */
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.rp-screen-wrap.is-missing {
+  border-style: dashed;
+  border-color: var(--rp-red);
+  background: repeating-linear-gradient(
+    45deg,
+    #fdf3f2 0,
+    #fdf3f2 12px,
+    #f7e6e4 12px,
+    #f7e6e4 24px
+  );
+}
+
+.rp-missing-notice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 10px;
+  background: rgba(251, 236, 236, 0.82);
+  line-height: 1.5;
+}
+
+.rp-missing-title {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--rp-red);
+}
+
+.rp-missing-text {
+  font-size: 13.5px;
+  color: #6e1d24;
+  font-weight: 600;
+}
+
+.rp-status {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--rp-line);
+  background: #f4f7f2;
+  min-height: 20px;
+}
+
+.rp-status.state-missing {
+  border-color: var(--rp-red);
+  background: #fbecec;
+  color: #7a1f27;
+  font-weight: 600;
+}
+
+.rp-status.state-error {
+  border-color: var(--rp-warn);
+  background: #fdf5e3;
+  color: var(--rp-warn);
+}
+
+.rp-status.state-loading {
+  color: var(--rp-muted);
+}
+
+/* —— 右侧账册 —— */
+.rp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rp-meter-card,
+.rp-link-card {
+  background: var(--rp-card);
+  border: 1px solid var(--rp-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.rp-meter-card h2,
+.rp-link-card h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.rp-meter-card h3 {
+  margin: 10px 0 5px;
+  font-size: 12.5px;
+  color: var(--rp-muted);
+}
+
+.rp-budget-line {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+}
+
+#meter-bytes {
+  font-size: 15px;
+  color: var(--rp-ok);
+}
+
+.rp-budget-bar {
+  height: 8px;
+  margin: 6px 0 6px;
+  border-radius: 999px;
+  background: #dde4dc;
+  overflow: hidden;
+}
+
+.rp-budget-bar > div {
+  height: 100%;
+  background: #2f6f4f;
+  border-radius: 999px;
+  transition: width 120ms ease-out;
+}
+
+.rp-budget-bar > div.over {
+  background: var(--rp-red);
+}
+
+.rp-meter-hint {
+  margin: 4px 0;
+  font-size: 11.5px;
+  color: var(--rp-muted);
+  line-height: 1.5;
+}
+
+.rp-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 132px;
+  overflow-y: auto;
+  font-size: 11.5px;
+}
+
+.rp-log li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto auto;
+  gap: 5px;
+  align-items: baseline;
+  padding: 2px 0;
+  border-bottom: 1px dotted #d4dbd3;
+}
+
+.rp-log-empty {
+  color: var(--rp-muted);
+}
+
+.rp-log-seq {
+  color: #8a978c;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-log-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-log-bytes {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.rp-log-time {
+  color: var(--rp-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-log li.log-cache .rp-log-bytes {
+  color: var(--rp-warn);
+}
+
+.rp-cat {
+  font-style: normal;
+  color: #2f6f4f;
+  font-size: 10.5px;
+}
+
+.rp-link-card p {
+  margin: 6px 0 8px;
+  font-size: 12px;
+  color: var(--rp-muted);
+}
+
+.rp-footer {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rp-line);
+}
+
+.rp-footer p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--rp-muted);
+  line-height: 1.6;
+}
+
+@media (max-width: 720px) {
+  .rp-grid {
+    grid-template-columns: 1fr;
+  }
+  .rp-log {
+    max-height: 180px;
+  }
+}

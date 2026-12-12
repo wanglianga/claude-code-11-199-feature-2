@@ -34,6 +34,9 @@ const AREA = W * H;
 const BUDGET = 130_000;
 const PORT = process.env.ACCEPT_PORT || '4173';
 const BASE_URL = process.env.BASE_URL || `http://127.0.0.1:${PORT}/`;
+// 根路径 / 是本题修订的「东厅时间回放」页；六步现场回读核对台作为多页入口保留在 /proof.html。
+const APP_PATH = process.env.ACCEPT_PATH || '/proof.html';
+const APP_URL = process.env.ACCEPT_URL || new URL(APP_PATH, BASE_URL).toString();
 const SHOT_DIR = join(ROOT, 'scripts', 'shots');
 const REPORT_PATH = join(ROOT, 'scripts', 'acceptance-report.json');
 
@@ -270,7 +273,7 @@ async function main() {
 
   const stepReports = [];
   try {
-    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+    await page.goto(APP_URL, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => Boolean(window.__proofReadback), { timeout: 10_000 });
 
     for (const step of STEPS) {
